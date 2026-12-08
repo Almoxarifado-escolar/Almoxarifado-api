@@ -1,0 +1,47 @@
+services:
+  db:
+    image: postgres:18-bookworm
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-almoxarifado}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: ${POSTGRES_DB:-almoxarifado}
+    ports: ['127.0.0.1:5432:5432']
+    volumes: ['postgres_data:/var/lib/postgresql']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-almoxarifado}:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-almoxarifado}
+      SMTP_HOST: ${DOCKER_SMTP_HOST:-mailpit}
+      PORT: 3000
+    ports: ['3000:3000']
+    depends_on:
+      db: { condition: service_healthy }
+    init: true
+    restart: unless-stopped
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    profiles: [dev]
+    ports: ['127.0.0.1:1025:1025', '127.0.0.1:8025:8025']
+  db-test:
+    image: postgres:18-bookworm
+    profiles: [test]
+    environment:
+      POSTGRES_USER: almoxarifado
+      POSTGRES_PASSWORD: local-development-only
+      POSTGRES_DB: almoxarifado_test
+    ports: ['127.0.0.1:55433:5432']
+    tmpfs: ['/var/lib/postgresql']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U almoxarifado -d almoxarifado_test']
+      interval: 2s
+      timeout: 5s
+      retries: 10
+volumes:
+  postgres_data:
